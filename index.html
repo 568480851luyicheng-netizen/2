@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>dss专用餐馆 - 实时管理版</title>
+    <title>dss专用餐馆</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 使用 Vue 3 CDN，确保手机浏览器兼容性 -->
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
@@ -176,9 +176,6 @@
 
                 // 核心数据 (这里使用 localStorage 模拟简单的云端持久化，手机刷新也不会丢)
                 const menuItems = ref(JSON.parse(localStorage.getItem('dss_menu')) || [
-                    {id: 1, name: '招牌和牛排', price: 158, category: '主菜', image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300'},
-                    {id: 2, name: '短尾矮袋鼠咖喱', price: 68, category: '主食', image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=300'},
-                    {id: 3, name: '草莓厚乳', price: 28, category: '饮品', image: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=300'}
                 ]);
                 
                 const orders = ref(JSON.parse(localStorage.getItem('dss_orders')) || []);
