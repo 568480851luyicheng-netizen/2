@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>dss专用餐馆 - 实时管理版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 使用 Vue 3 CDN，确保手机浏览器兼容性 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap');
+        body {
+            font-family: 'ZCOOL KuaiLe', sans-serif;
+            background-color: #FDF5E6;
+            margin: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .ios-blur {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+        .food-card {
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 4px 12px rgba(141, 110, 99, 0.08);
+        }
+        .btn-active:active {
+            transform: scale(0.95);
+        }
+        /* 隐藏滚动条 */
+        ::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="h-screen overflow-hidden text-[#8D6E63]">
+    <div id="app" class="h-full flex flex-col">
+        
+        <!-- 登录界面 -->
+        <div v-if="!isLoggedIn" class="fixed inset-0 z-[100] bg-[#FDF5E6] flex items-center justify-center p-8">
+            <div class="bg-white w-full max-w-sm p-10 rounded-[40px] shadow-2xl text-center">
+                <div class="text-6xl mb-4">🐨</div>
+                <h1 class="text-3xl font-black mb-2">dss专用餐馆</h1>
+                <p class="text-xs opacity-40 mb-8 tracking-widest uppercase">Quokka Management</p>
+                <input v-model="loginForm.id" class="w-full bg-gray-100 p-4 rounded-2xl mb-3 outline-none text-center" placeholder="账号 ID">
+                <input v-model="loginForm.pwd" type="password" class="w-full bg-gray-100 p-4 rounded-2xl mb-8 outline-none text-center" placeholder="密码">
+                <button @click="handleLogin" class="w-full bg-[#8D6E63] text-white p-4 rounded-2xl font-bold shadow-lg btn-active">开启系统</button>
+            </div>
+        </div>
+
+        <!-- 主界面 -->
+        <div v-else class="flex flex-1 overflow-hidden">
+            
+            <!-- 侧边栏 (仅在菜单页显示) -->
+            <aside v-if="view === 'menu'" class="w-20 ios-blur border-r border-gray-100 flex flex-col items-center py-10 space-y-6 flex-shrink-0">
+                <div v-for="cat in categories" :key="cat.name" @click="currentCategory = cat.name"
+                    :class="['w-14 h-14 flex flex-col items-center justify-center rounded-2xl transition-all', currentCategory === cat.name ? 'bg-[#FFAB91] text-white scale-110 shadow-md' : 'opacity-30']">
+                    <span class="text-xl">{{cat.icon}}</span>
+                    <span class="text-[10px] font-bold mt-1">{{cat.name}}</span>
+                </div>
+            </aside>
+
+            <!-- 内容区 -->
+            <main class="flex-1 overflow-y-auto px-5 pt-12 pb-32 relative">
+                <header class="flex justify-between items-end mb-8">
+                    <div>
+                        <h1 class="text-2xl font-black tracking-tight">{{ title }}</h1>
+                        <p class="text-[10px] opacity-40 uppercase font-bold">欢迎回来, {{ currentUser.id }}</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <!-- 管理员权限按钮 -->
+                        <div v-if="currentUser.role === 'admin'" class="flex gap-2">
+                            <button @click="view = (view === 'orders' ? 'menu' : 'orders')" class="bg-white px-3 py-2 rounded-xl text-xs font-bold shadow-sm border border-gray-100 relative">
+                                订单 <span v-if="orders.length" class="absolute -top-1 -right-1 bg-red-500 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px]">{{orders.length}}</span>
+                            </button>
+                            <button @click="view = (view === 'admin' ? 'menu' : 'admin')" class="bg-white px-3 py-2 rounded-xl text-xs font-bold shadow-sm border border-gray-100">
+                                ⚙️
+                            </button>
+                        </div>
+                        <button @click="logout" class="bg-white/50 p-2 rounded-xl text-xs">🚪</button>
+                    </div>
+                </header>
+
+                <!-- 1. 点餐菜单 -->
+                <div v-if="view === 'menu'" class="space-y-4">
+                    <div v-for="item in filteredItems" :key="item.id" class="food-card p-3 flex gap-4">
+                        <img :src="item.image" class="w-20 h-20 rounded-2xl object-cover bg-gray-50 flex-shrink-0">
+                        <div class="flex-1 flex flex-col justify-between py-1">
+                            <h3 class="font-bold text-base leading-tight">{{item.name}}</h3>
+                            <div class="flex justify-between items-end">
+                                <span class="text-xl font-black text-[#FFAB91]">¥{{item.price}}</span>
+                                <button @click="addToCart(item)" class="bg-[#8D6E63] text-white px-5 py-2 rounded-full text-xs font-bold btn-active">点餐</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. 实时订单监控 (管理员) -->
+                <div v-if="view === 'orders'" class="space-y-4">
+                    <div v-if="orders.length === 0" class="text-center py-20 opacity-20 text-sm">还没有收到订单呢...</div>
+                    <div v-for="order in orders" :key="order.id" class="bg-white p-5 rounded-[30px] shadow-sm border-l-8 border-[#FFAB91]">
+                        <div class="flex justify-between items-start mb-4">
+                            <div>
+                                <p class="text-xs font-bold opacity-30 uppercase tracking-widest">Customer ID</p>
+                                <p class="font-black text-lg">{{order.userId}}</p>
+                            </div>
+                            <span class="text-[10px] opacity-30">{{order.time}}</span>
+                        </div>
+                        <div class="space-y-2 border-y border-gray-50 py-4 my-4">
+                            <div v-for="it in order.items" class="flex justify-between text-sm">
+                                <span>{{it.name}} x {{it.quantity}}</span>
+                                <span class="font-bold">¥{{it.price * it.quantity}}</span>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-xl font-black">¥{{order.total}}</span>
+                            <button @click="finishOrder(order.id)" class="bg-green-500 text-white px-6 py-2 rounded-2xl text-xs font-bold btn-active shadow-lg shadow-green-100">完成制作</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. 菜单管理 (管理员) -->
+                <div v-if="view === 'admin'" class="space-y-6 pb-10">
+                    <div class="bg-white p-8 rounded-[40px] shadow-sm">
+                        <h2 class="font-black mb-6">✨ 新增美味</h2>
+                        <input v-model="newItem.name" class="w-full bg-gray-50 p-4 rounded-2xl mb-3 text-sm outline-none" placeholder="输入菜品名称">
+                        <input v-model.number="newItem.price" type="number" class="w-full bg-gray-50 p-4 rounded-2xl mb-3 text-sm outline-none" placeholder="输入价格">
+                        <select v-model="newItem.category" class="w-full bg-gray-50 p-4 rounded-2xl mb-6 text-sm outline-none appearance-none">
+                            <option v-for="cat in categories.slice(1)">{{cat.name}}</option>
+                        </select>
+                        <button @click="addFood" class="w-full bg-[#FFAB91] text-white py-4 rounded-2xl font-bold btn-active">确认上架 🐾</button>
+                    </div>
+                    <div class="bg-white p-8 rounded-[40px] shadow-sm">
+                        <h2 class="font-black mb-4">📋 现有菜单 ({{menuItems.length}})</h2>
+                        <div v-for="item in menuItems" :key="item.id" class="flex justify-between items-center py-4 border-b border-gray-50 last:border-0">
+                            <div>
+                                <p class="font-bold text-sm">{{item.name}}</p>
+                                <p class="text-[10px] opacity-30">¥{{item.price}} · {{item.category}}</p>
+                            </div>
+                            <button @click="deleteFood(item.id)" class="text-red-400 text-xs font-bold px-2 py-1">删除</button>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            <!-- 底部下单栏 -->
+            <transition name="fade">
+                <div v-if="view === 'menu' && cart.length > 0" class="fixed bottom-10 left-1/2 -translate-x-1/2 w-[90%] bg-[#5D4037] p-5 rounded-[35px] flex justify-between items-center text-white shadow-2xl z-50">
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 bg-[#FFAB91] rounded-full flex items-center justify-center text-2xl border-2 border-white/20">🛒</div>
+                        <div>
+                            <p class="text-[10px] font-bold opacity-50 uppercase">Total Bill</p>
+                            <p class="text-xl font-black tracking-tight">¥{{cartTotal}}</p>
+                        </div>
+                    </div>
+                    <button @click="checkout" class="bg-white text-[#8D6E63] px-8 py-3 rounded-2xl font-black text-sm btn-active">确认下单</button>
+                </div>
+            </transition>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const isLoggedIn = ref(false);
+                const view = ref('menu'); // menu, admin, orders
+                const currentUser = ref({ id: '', role: '' });
+                const loginForm = ref({ id: '', pwd: '' });
+                const currentCategory = ref('全部');
+                
+                const categories = [
+                    { name: '全部', icon: '🌈' }, { name: '主菜', icon: '🥩' }, { name: '主食', icon: '🍚' }, { name: '饮品', icon: '🥤' }, { name: '甜品', icon: '🍰' }
+                ];
+
+                // 核心数据 (这里使用 localStorage 模拟简单的云端持久化，手机刷新也不会丢)
+                const menuItems = ref(JSON.parse(localStorage.getItem('dss_menu')) || [
+                    {id: 1, name: '招牌和牛排', price: 158, category: '主菜', image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300'},
+                    {id: 2, name: '短尾矮袋鼠咖喱', price: 68, category: '主食', image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=300'},
+                    {id: 3, name: '草莓厚乳', price: 28, category: '饮品', image: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=300'}
+                ]);
+                
+                const orders = ref(JSON.parse(localStorage.getItem('dss_orders')) || []);
+                const cart = ref([]);
+                const newItem = ref({ name: '', price: null, category: '主菜' });
+
+                // 保存数据到本地
+                const saveData = () => {
+                    localStorage.setItem('dss_menu', JSON.stringify(menuItems.value));
+                    localStorage.setItem('dss_orders', JSON.stringify(orders.value));
+                };
+
+                // 登录
+                const handleLogin = () => {
+                    const { id, pwd } = loginForm.value;
+                    if (id === 'LUYICHENG' && pwd === 'Luyicheng6423') {
+                        currentUser.value = { id, role: 'admin' };
+                        isLoggedIn.value = true;
+                    } else if (id === 'dss' && pwd === '020330') {
+                        currentUser.value = { id, role: 'user' };
+                        isLoggedIn.value = true;
+                        view.value = 'menu';
+                    } else {
+                        alert('哎呀，信息不对哦 🐨');
+                    }
+                };
+
+                const logout = () => {
+                    isLoggedIn.value = false;
+                    loginForm.value = { id: '', pwd: '' };
+                };
+
+                // 业务逻辑
+                const filteredItems = computed(() => {
+                    return currentCategory.value === '全部' ? menuItems.value : menuItems.value.filter(i => i.category === currentCategory.value);
+                });
+
+                const title = computed(() => {
+                    if (view.value === 'menu') return '今日菜单';
+                    if (view.value === 'admin') return '菜单维护';
+                    return '实时订单';
+                });
+
+                const cartTotal = computed(() => cart.value.reduce((s, i) => s + i.price * i.quantity, 0));
+
+                const addToCart = (item) => {
+                    const exist = cart.value.find(i => i.id === item.id);
+                    if (exist) exist.quantity++;
+                    else cart.value.push({ ...item, quantity: 1 });
+                };
+
+                const checkout = () => {
+                    const order = {
+                        id: Date.now(),
+                        userId: currentUser.value.id,
+                        items: [...cart.value],
+                        total: cartTotal.value,
+                        time: new Date().toLocaleTimeString(),
+                        status: 'pending'
+                    };
+                    orders.value.unshift(order);
+                    saveData();
+                    alert('订单已同步！管理员正在制作中... 🐾');
+                    cart.value = [];
+                };
+
+                const finishOrder = (id) => {
+                    orders.value = orders.value.filter(o => o.id !== id);
+                    saveData();
+                };
+
+                const addFood = () => {
+                    if (!newItem.value.name || !newItem.value.price) return alert('信息填全哦');
+                    menuItems.value.push({
+                        ...newItem.value,
+                        id: Date.now(),
+                        image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=300'
+                    });
+                    newItem.value.name = ''; newItem.value.price = null;
+                    saveData();
+                    alert('上架成功！');
+                };
+
+                const deleteFood = (id) => {
+                    menuItems.value = menuItems.value.filter(i => i.id !== id);
+                    saveData();
+                };
+
+                return {
+                    isLoggedIn, view, currentUser, loginForm, currentCategory, categories, 
+                    menuItems, orders, cart, newItem, title, filteredItems, cartTotal,
+                    handleLogin, logout, addToCart, checkout, finishOrder, addFood, deleteFood
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
